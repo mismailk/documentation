@@ -21,6 +21,8 @@ touches the server yet.
 | `{{START_SCRIPT}}` | entry file, relative to `/app`, run by pm2 | `dist/server.js`; pm2 cluster mode needs a script, so `npm start` is not supported |
 | `{{INSTANCES}}` | pm2 cluster workers in the one container | start at `1`; before raising it, read [Running more than one worker](./app-readiness#multiple-workers) |
 | `{{RUNTIME_COPY_LINES}}` | extra runtime paths ([checklist](./app-readiness) item 7) | one line per path, see below |
+| `{{RUNTIME_PACKAGES}}` | system tools the running app calls (for example `mongodump`) | Alpine package names separated by spaces, e.g. `mongodb-tools`; leave empty if the app calls none |
+| `{{WRITABLE_DIRS}}` | folders under `/app` the app writes to | paths relative to `/app`, separated by spaces; leave empty if the app writes nothing there |
 | `{{EXTRA_IGNORES}}` | extra paths to keep out of the build | large or irrelevant top-level folders, one per line |
 :::
 
@@ -53,6 +55,35 @@ COPY --from=build --chown=node:node /app/config ./config
 ```
 
 Leave it empty if the app only needs `dist/`.
+
+### Extra packages and writable folders {#runtime-extras}
+
+::: v-pre
+The app runs as `node` and everything under `/app` belongs to root, so any
+folder the app, or one of its packages, writes to must be listed in
+`{{WRITABLE_DIRS}}`. Only the listed folders change owner; their parents stay
+root-owned. A dependency that writes into its own folder in `node_modules`
+needs that folder listed too, for example `node_modules/<package>/cache`.
+:::
+
+Files written there are lost on the next deploy: every deploy starts a new
+container.
+
+::: v-pre
+`{{RUNTIME_PACKAGES}}` uses `apk`. If you switched the image to
+`bookworm-slim`, replace that line with:
+:::
+
+```dockerfile
+RUN apt-get update && apt-get install -y --no-install-recommends <packages> && rm -rf /var/lib/apt/lists/*
+```
+
+Leave both values empty if the app calls no system tool and writes nothing
+under `/app`.
+
+::: agent
+Fill RUNTIME_PACKAGES and WRITABLE_DIRS only from evidence: a program the app or a runtime dependency starts (`grep -rnE "spawn|execFile|exec\(" src`, and the dependency's own docs), a folder it writes to, or a `spawn <tool> ENOENT` / `EACCES` error in the container logs. Otherwise leave both empty. Both are lists separated by spaces; a folder name cannot contain a space. List the narrowest folder that is written to, never `.`, `/app` or a whole `node_modules` (the build rejects `.`, `..` and absolute paths). Check each package name exists for the image's Alpine version before building: `docker run --rm node:<version>-alpine apk add --no-cache <packages>`. After the local build, confirm with `docker run --rm --entrypoint sh <app>:local -c '<tool> --version; ls -ld <folders>'`: each tool prints a version and each folder belongs to `node`.
+:::
 
 ## Fill the templates into your repo {#fill-templates}
 
