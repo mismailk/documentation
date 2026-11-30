@@ -14,6 +14,8 @@ problems specific to an Express app. Most show as exit **1**,
 | Symptom | Likely cause | Fix |
 |---|---|---|
 | `ENOENT` in the logs | a file the app reads at runtime (views, templates, YAML, JSON) isn't in the image; only `dist/` is copied automatically | add it to `{{RUNTIME_COPY_LINES}}` ([Pick your values](./prepare-your-app#pick-your-values)) |
+| `spawn <tool> ENOENT` | the app runs a program the image doesn't have | add its Alpine package to `{{RUNTIME_PACKAGES}}` ([Extra packages and writable folders](./prepare-your-app#runtime-extras)) |
+| `EACCES` or `permission denied` writing under `/app` | the app runs as `node` and the folder belongs to root | add the folder to `{{WRITABLE_DIRS}}` ([Extra packages and writable folders](./prepare-your-app#runtime-extras)) |
 | `Cannot find module ...` | a package is imported but not declared in `package.json`, so `npm ci` didn't install it | declare it ([checklist](./app-readiness) item 6), commit the lockfile, and push |
 | `Error: Cannot find module '/app/dist/...'` | `{{START_SCRIPT}}` doesn't match where the build writes the entry file | check `npm run build` output and fix the `CMD` |
 | the container exits by itself after a few restarts, with the app's error above | the app crashes at boot (a missing `.env` value, a file not in the image), and pm2 stops restarting the worker | fix the error in the log line just above; run through the [readiness checklist](./app-readiness) |

@@ -13,6 +13,41 @@ Never redo the first-deploy steps for an update: server setup, CI keys, the
 conf and go-live are done once. The pipeline gained a feature; the app keeps
 the setup it already has.
 
+## Extra packages and writable folders (2026-11-30) {#runtime-extras}
+
+**Needed only** if the app calls a system tool the image lacks, or writes to
+a folder under `/app`. Otherwise skip this update.
+
+::: agent
+Decide from evidence, not by default: the update is needed when the app or a runtime dependency starts a program the image lacks, or writes under `/app`, or the container logs show `spawn <tool> ENOENT` or `EACCES`. Pick the values as described in [Extra packages and writable folders](./prepare-your-app#runtime-extras). Change only the app repo's `Dockerfile`, copying both lines exactly from the new kit's template. Never fix a running server with `docker exec`: the next deploy throws the change away. Test locally before pushing, and leave pushing to staging to the user.
+:::
+
+**Update:**
+
+1. Add the two lines below to the `Dockerfile`, with the app's values in
+   place of the placeholders: copy them from the new Express kit's
+   `Dockerfile`, or re-copy the template and refill it.
+
+   ```dockerfile
+   RUN set -f; set -- {{RUNTIME_PACKAGES}}; [ "$#" -eq 0 ] || apk add --no-cache "$@"
+   RUN set -f; set -- {{WRITABLE_DIRS}}; for d do case "$d" in /*|.|./*|*/.|*/./*|..|../*|*/..|*/../*) echo "WRITABLE_DIRS: $d must be a folder inside /app, without . or .. parts" >&2; exit 1 ;; esac; mkdir -p "$d" && chown -R node:node "$d" || exit 1; done
+   ```
+
+   The first goes right after `WORKDIR /app` in the runtime stage, before
+   `COPY package*.json ./`; the second right before `USER node`.
+2. Test the image locally:
+   [Test the image locally before pushing](./prepare-your-app#test-image-locally).
+3. Push to staging.
+
+::: v-pre
+`{{RUNTIME_PACKAGES}}` and `{{WRITABLE_DIRS}}` and how to pick them are
+covered in
+[Extra packages and writable folders](./prepare-your-app#runtime-extras).
+:::
+
+A fix made by hand with `docker exec` on the server is lost on the next
+deploy: every deploy starts a new container.
+
 ## Zero-downtime deploys (2026-11-21) {#zero-downtime}
 
 **Needed only** if users see errors during deploys and you want to remove
